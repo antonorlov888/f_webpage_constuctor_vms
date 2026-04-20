@@ -27,22 +27,36 @@ export async function writeSiteConf(slug: string, domain: string): Promise<void>
     .replace(/\{\{DOMAIN\}\}/g, domain)
     .replace(/\{\{WWW_ROOT\}\}/g, path.join(cfg.wwwDir, slug))
     .replace(/\{\{HOST_API_PORT\}\}/g, String(cfg.bindPort));
-  await fsp.mkdir(cfg.nginxSitesDir, { recursive: true });
+  // The nginx sites-enabled directory is outside our writable namespace (ProtectSystem=strict).
+  // Stage the file under a dir we own, then move it with sudo cp via a shell.
   const target = nginxSiteConfPath(slug);
-  const tmp = target + '.tmp';
-  await fsp.writeFile(tmp, rendered, { mode: 0o644 });
-  await fsp.rename(tmp, target);
+  const staging = path.join(cfg.sitesDir, `${slug}.nginx.conf.tmp`);
+  await fsp.writeFile(staging, rendered, { mode: 0o644 });
+  await new Promise<void>((resolve, reject) => {
+    const c = spawn('sudo', ['-n', 'install', '-m', '0644', staging, target], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const e: Buffer[] = [];
+    c.stderr.on('data', (d) => e.push(Buffer.from(d)));
+    c.on('close', (code) => {
+      fsp.unlink(staging).catch(() => {/* swallow */});
+      if (code === 0) resolve();
+      else reject(new Error(`install_failed: ${Buffer.concat(e).toString('utf8')}`));
+    });
+    c.on('error', reject);
+  });
 }
 
 export async function removeSiteConf(slug: string): Promise<void> {
-  try { await fsp.unlink(nginxSiteConfPath(slug)); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-  }
+  await new Promise<void>((resolve) => {
+    const c = spawn('sudo', ['-n', 'rm', '-f', nginxSiteConfPath(slug)], { stdio: 'ignore' });
+    c.on('close', () => resolve());
+    c.on('error', () => resolve());
+  });
 }
 
 export function nginxReload(): Promise<{ ok: boolean; stderr: string }> {
   return new Promise((resolve) => {
-    const child = spawn('nginx', ['-s', 'reload'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // Via sudoers rule — ff-host user may run `sudo nginx -s reload` without a password.
+    const child = spawn('sudo', ['-n', 'nginx', '-s', 'reload'], { stdio: ['ignore', 'pipe', 'pipe'] });
     const err: Buffer[] = [];
     child.stderr.on('data', (d) => err.push(Buffer.from(d)));
     child.on('error', (e) => resolve({ ok: false, stderr: e.message }));
@@ -52,7 +66,7 @@ export function nginxReload(): Promise<{ ok: boolean; stderr: string }> {
 
 export function nginxTest(): Promise<{ ok: boolean; stderr: string }> {
   return new Promise((resolve) => {
-    const child = spawn('nginx', ['-t'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('sudo', ['-n', 'nginx', '-t'], { stdio: ['ignore', 'pipe', 'pipe'] });
     const err: Buffer[] = [];
     child.stderr.on('data', (d) => err.push(Buffer.from(d)));
     child.on('error', (e) => resolve({ ok: false, stderr: e.message }));

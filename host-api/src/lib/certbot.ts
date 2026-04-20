@@ -24,7 +24,8 @@ export function runCertbot(domain: string): Promise<CertbotResult> {
     '-m', cfg.adminEmail,
   ];
   return new Promise((resolve) => {
-    const child = spawn('certbot', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    // Via sudoers rule — ff-host user may run `sudo certbot` without a password.
+    const child = spawn('sudo', ['-n', 'certbot', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on('data', (d) => out.push(Buffer.from(d)));

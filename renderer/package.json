@@ -5,7 +5,7 @@
   "description": "Renders a SiteConfig to static HTML. Invoked as `node dist/cli.js <slug>`.",
   "main": "dist/cli.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').writeFileSync('dist/cli.js', \\\"#!/usr/bin/env node\\\\nrequire('./renderer/src/cli');\\\\n\\\")\"",
     "clean": "rm -rf dist"
   },
   "dependencies": {

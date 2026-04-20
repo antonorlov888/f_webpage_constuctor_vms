@@ -247,7 +247,14 @@ step_sudoers() {
     return
   fi
   cat > "$f" <<EOF
-$FF_USER ALL=(root) NOPASSWD: /usr/sbin/nginx -s reload, /usr/sbin/nginx -t, /usr/bin/certbot
+Defaults:$FF_USER !requiretty
+$FF_USER ALL=(root) NOPASSWD: /usr/sbin/nginx -s reload
+$FF_USER ALL=(root) NOPASSWD: /usr/sbin/nginx -t
+$FF_USER ALL=(root) NOPASSWD: /usr/bin/certbot *
+$FF_USER ALL=(root) NOPASSWD: /bin/systemctl restart ff-host-api
+$FF_USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart ff-host-api
+$FF_USER ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /var/sites/*.nginx.conf.tmp /etc/nginx/sites-enabled/*.conf
+$FF_USER ALL=(root) NOPASSWD: /usr/bin/rm -f /etc/nginx/sites-enabled/*.conf
 EOF
   chmod 0440 "$f"
   step sudoers ok "installed $f"

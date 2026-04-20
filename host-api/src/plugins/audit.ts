@@ -14,9 +14,12 @@ export async function auditPlugin(app: FastifyInstance) {
       || req.ip
       || 'unknown';
 
+    const routeUrl = (req as any).routeOptions?.url
+      || (req as any).routerPath
+      || req.url;
     audit({
       ts: new Date().toISOString(),
-      route: `${method} ${req.routeOptions?.url || req.url}`,
+      route: `${method} ${routeUrl}`,
       slug,
       actor_ip: actorIp,
       status: reply.statusCode,

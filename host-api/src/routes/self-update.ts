@@ -16,11 +16,12 @@ export async function selfUpdateRoutes(app: FastifyInstance) {
       'set -eu',
       `cd "${cfg.repoDir}"`,
       'git pull --ff-only',
-      '(cd host-api && npm ci --omit=dev && npm run build)',
-      '(cd renderer && npm ci --omit=dev && npm run build)',
-      // Schedule restart after reply flushes. The double-background + setsid isolates from our PID.
-      '(sleep 1 && systemctl restart ff-host-api) >/dev/null 2>&1 </dev/null &',
-      'disown || true',
+      // renderer needs dev deps (typescript) to build — install without --omit=dev, then prune.
+      '(cd renderer && npm ci --no-audit --no-fund && npm run build && npm prune --omit=dev)',
+      '(cd host-api && npm ci --no-audit --no-fund && npm run build && npm prune --omit=dev)',
+      // Schedule restart after reply flushes. setsid detaches from our process group so the
+      // killing of the shell we're about to exit from doesn't cascade to systemctl.
+      'nohup bash -c "sleep 1; sudo systemctl restart ff-host-api" >/dev/null 2>&1 </dev/null &',
     ].join('\n');
 
     const result = await runShell(script);

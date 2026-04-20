@@ -5,7 +5,7 @@
   "description": "SPV website constructor host-api: local-only Fastify service that accepts configs + assets from the admin orchestrator and drives renderer + nginx + certbot.",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').writeFileSync('dist/index.js', \\\"#!/usr/bin/env node\\\\nrequire('./host-api/src/index');\\\\n\\\")\"",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts",
     "clean": "rm -rf dist"
