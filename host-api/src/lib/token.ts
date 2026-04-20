@@ -48,7 +48,7 @@ export function signStreamToken(slug: string, documentId: string, sessionId: str
   return { token: `${h}.${p}.${sig}`, expires_in: TTL_SECONDS };
 }
 
-export interface VerifyResult { ok: true; claims: StreamTokenClaims } | { ok: false; error: string }
+export type VerifyResult = { ok: true; claims: StreamTokenClaims } | { ok: false; error: string };
 
 export function verifyStreamToken(token: string, expected: { slug: string; documentId: string }): VerifyResult {
   const cfg = loadConfig();

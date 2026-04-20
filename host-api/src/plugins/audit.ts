@@ -3,7 +3,7 @@ import { audit } from '../lib/audit';
 
 // Wraps every state-changing response in an audit line.
 // We do NOT audit bodies or tokens — only routing + status.
-export async function auditPlugin(app: FastifyInstance) {
+export function registerAudit(app: FastifyInstance): void {
   app.addHook('onResponse', async (req, reply) => {
     const method = req.method.toUpperCase();
     if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;

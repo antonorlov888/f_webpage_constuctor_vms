@@ -9,7 +9,7 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function authPlugin(app: FastifyInstance) {
+export function registerAuth(app: FastifyInstance): void {
   app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
     // healthz is the single unauthenticated endpoint — used by systemd/nginx status checks.
     if (req.url === '/healthz') return;

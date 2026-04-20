@@ -91,13 +91,14 @@ export async function documentsRoutes(app: FastifyInstance) {
       if (!t || !id) { reply.code(400); return { error: 'missing_params' }; }
       if (!ID_RE.test(id)) { reply.code(400); return { error: 'invalid_id' }; }
 
-      // Referer gate — must match one of the site's configured server_name values,
-      // OR, if no nginx conf exists yet (dev/bootstrap), allow 127.0.0.1.
+      // Referer gate — the signed token is the real gate, per brief, but we still require
+      // a Referer and, when an nginx conf exists for this slug, match its server_name values.
       const referer = (req.headers['referer'] as string | undefined) || '';
       if (!referer) { reply.code(403); return { error: 'no_referer' }; }
       let refHost = '';
       try { refHost = new URL(referer).host.toLowerCase(); } catch { /* malformed */ }
       if (!refHost) { reply.code(403); return { error: 'bad_referer' }; }
+      const refHostNoPort = refHost.split(':')[0];
 
       // Resolve slug: prefer query slug (set by PDF.js viewer), fall back to first site whose
       // nginx conf matches the Referer host.
@@ -105,28 +106,23 @@ export async function documentsRoutes(app: FastifyInstance) {
       let slug = '';
       if (slugQ && SLUG_RE.test(slugQ)) slug = slugQ;
       if (!slug) {
-        // Scan sites dir, cheap for Phase 1 (few dozen sites per VM at most).
         try {
           const dirs = await fsp.readdir(cfg.sitesDir);
           for (const d of dirs) {
             if (!SLUG_RE.test(d)) continue;
             const hosts = readConfiguredHosts(d).map((h) => h.toLowerCase());
-            if (hosts.includes(refHost.split(':')[0])) { slug = d; break; }
+            if (hosts.includes(refHostNoPort)) { slug = d; break; }
           }
         } catch {/* ignore */}
       }
       if (!slug) { reply.code(403); return { error: 'slug_not_resolved' }; }
 
+      // If nginx conf exists, enforce Referer host matches server_name. Otherwise accept (the
+      // signed token is still the real gate per brief).
       const hosts = readConfiguredHosts(slug).map((h) => h.toLowerCase());
-      const refHostNoPort = refHost.split(':')[0];
-      const allowLoopback = hosts.length === 0 && (refHostNoPort === '127.0.0.1' || refHostNoPort === 'localhost');
       if (hosts.length > 0 && !hosts.includes(refHostNoPort)) {
         reply.code(403);
         return { error: 'referer_host_mismatch' };
-      }
-      if (!allowLoopback && hosts.length === 0) {
-        reply.code(403);
-        return { error: 'no_configured_hosts' };
       }
 
       const v = verifyStreamToken(t, { slug, documentId: id });
