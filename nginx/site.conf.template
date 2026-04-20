@@ -1,0 +1,70 @@
+# Per-site server block. bootstrap + host-api render this into /etc/nginx/sites-enabled/<slug>.conf.
+# Placeholders: {{SLUG}}, {{DOMAIN}}, {{WWW_ROOT}}, {{HOST_API_PORT}}.
+# certbot --nginx will later inject TLS blocks and a second server{} for :443.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{DOMAIN}};
+
+    root {{WWW_ROOT}};
+    index index.html;
+
+    # Conservative security headers. The /_pdf/ location overrides CSP to allow PDF.js workers.
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; frame-ancestors 'self'" always;
+
+    # Static site
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # Assets: long-lived cache (hashed filenames are future work; in Phase 1 we set a short max-age).
+    location /assets/ {
+        expires 5m;
+        add_header Cache-Control "public, max-age=300" always;
+    }
+
+    # PDF.js viewer bundle — relax CSP to allow worker + eval (needed by prebuilt viewer).
+    location /_pdf/ {
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval' 'unsafe-inline' blob:; worker-src 'self' blob:; object-src 'self' data: blob:; frame-ancestors 'self'" always;
+        try_files $uri $uri/ =404;
+    }
+
+    # Token minting for in-page viewer: proxies to host-api with bearer injected from local file.
+    # The file /etc/ff-host/public-token-bearer is a SEPARATE, narrow-scope token provisioned by
+    # admin (NOT the main bearer). For Phase 1 this endpoint is wired but admins may choose to
+    # keep it disabled (404) — public-site tokens are still being designed.
+    location = /token {
+        # Default: closed. Admin can enable by putting the narrow bearer in /etc/ff-host/public-token-bearer
+        # and removing the next two lines.
+        return 404;
+        # auth_request /_internal/token-auth;
+        # proxy_pass http://ff_host_api/sites/{{SLUG}}/documents$arg_id/token?sid=$arg_sid;
+    }
+
+    # PDF streaming — do NOT cache, do NOT serve stale.
+    location = /pdf-stream {
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+        proxy_pass http://ff_host_api/pdf-stream$is_args$args;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Referer $http_referer;
+        proxy_buffering off;
+        proxy_read_timeout 60s;
+    }
+
+    # ACME HTTP-01 challenge — certbot --nginx handles this itself; explicit location here for safety.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/_acme;
+        default_type "text/plain";
+        try_files $uri =404;
+    }
+}

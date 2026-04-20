@@ -1,0 +1,35 @@
+[Unit]
+Description=SPV website constructor host-api (Fastify, local-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ff-host
+Group=ff-host
+WorkingDirectory=/opt/ff-host/host-api
+EnvironmentFile=-/etc/ff-host/env
+ExecStart=/usr/bin/node /opt/ff-host/host-api/dist/index.js
+Restart=on-failure
+RestartSec=2s
+LimitNOFILE=65536
+
+# Read bearer file directly; enforce that the file is 0400 and owned by ff-host.
+ReadOnlyPaths=/etc/ff-host
+ReadWritePaths=/var/sites /var/www /var/log
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+# Node JIT requires writable+executable mappings; leaving MemoryDenyWriteExecute=no.
+
+[Install]
+WantedBy=multi-user.target
